@@ -38,6 +38,8 @@
   }
   h1, h2, p, ul { margin: 0; padding: 0; }
   #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .veil { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transform: scale(1.06); transition: opacity .7s ease, transform .8s cubic-bezier(.3, 0, .2, 1); }
+  .veil.on { opacity: 1; transform: none; transition: none; }
   .vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(120% 110% at 50% 45%, transparent 58%, rgba(40, 20, 50, .3)); }
 
   /* ---------- HUD ---------- */
@@ -113,7 +115,7 @@
   h2 { font: 400 32px/1.05 var(--display); }
   .lead { margin-top: 8px; font-size: 16px; color: var(--dim); }
   .heroes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
-  .hero { position: relative; min-width: 0; cursor: pointer; padding: 0 8px 12px; font: inherit; color: var(--ink); text-align: center; background: var(--soft); border: 0; border-radius: 24px; box-shadow: inset 0 0 0 2px transparent; transition: transform .16s ease, background-color .16s ease; }
+  .hero { position: relative; min-width: 0; cursor: pointer; padding: 0 8px 12px; font: inherit; color: var(--ink); text-align: center; background: var(--soft); border: 0; border-radius: 24px; box-shadow: inset 0 0 0 2px transparent; transition: transform .16s ease, background-color .35s ease, box-shadow .35s ease; }
   .hero img { display: block; width: min(100%, 150px); aspect-ratio: 1; margin: -6px auto -4px; }
   .hero b { display: block; font: 400 22px/1.1 var(--display); }
   .hero span { display: block; font-size: 14px; color: var(--dim); }
@@ -156,11 +158,12 @@
     #scr-start .btns { margin-top: 12px; }
     #scr-start .hint { margin-top: 12px; }
   }
-  @media (prefers-reduced-motion: reduce) { .btn, .hud, .hero { transition: none; } .hearts .lost { animation: none; } .mega-fx::before { display: none; } .banner { animation-name: calm; } @keyframes calm { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }
+  @media (prefers-reduced-motion: reduce) { .btn, .hud, .hero, .veil { transition: none; } .hearts .lost { animation: none; } .mega-fx::before { display: none; } .banner { animation-name: calm; } @keyframes calm { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }
 </style>
 </head>
 <body>
 <canvas id="game" role="img" aria-label="Trójwymiarowy świat gry, po którym biega wybrany pies"></canvas>
+<canvas class="veil" id="veil" width="1" height="1" aria-hidden="true"></canvas>
 <div class="vignette"></div>
 <div class="mega-fx" id="mega-fx" hidden></div>
 <div class="labels" id="labels" aria-hidden="true"></div>
@@ -599,7 +602,7 @@ function makeCzarek() {
     return sp(i > 7 ? WHITE : FUR, 0, 2 * (1 - u) * u * 0.22 + u * u * 0.56, 2 * (1 - u) * u * -0.42 + u * u * -0.1, 0.05 + 0.055 * Math.sin(u * Math.PI * 0.9));
   }))), 0, 0.78, -0.48);
   g.add(body, head, tail);
-  return { root, g, head, ears, legs, tail, hy: 1.12, lie: 0.36 };
+  return { root, g, head, ears, legs, tail, hy: 1.12, lie: 0.36, hip: [0.56, -0.32] };
 }
 const blend = (() => { const a = new THREE.Color(), b = new THREE.Color(); return (c1, c2, t) => a.set(c1).lerp(b.set(c2), clamp(t, 0, 1)); })();
 function makeKefir() {                                       // cream and apricot spitz, drawn from his photos; his left eye (+x) is gone
@@ -638,8 +641,16 @@ function makeKefir() {                                       // cream and aprico
     return sp(c, 0, Math.sin(u * 2.5) * 0.28, -0.13 * Math.sin(u * Math.PI) + u * u * 0.24, 0.05 + 0.04 * Math.sin(u * Math.PI * 0.85));
   }))), 0, 0.62, -0.36);
   g.add(body, head, tail);
-  return { root, g, head, ears, legs, tail, hy: 1.0, lie: 0.2 };
+  return { root, g, head, ears, legs, tail, hy: 1.0, lie: 0.2, hip: [0.35, -0.24] };
 }
+function addSmile(m, y, z, r) {                              // open, grinning mouth; grows in when the dog is happy
+  const lip = new THREE.Shape(); lip.absellipse(0, 0, r, r * 0.95, Math.PI, TAU, false); lip.closePath();
+  const flat = (k, c, dz) => part(new THREE.ExtrudeGeometry(lip, { depth: 0.012, bevelEnabled: false, curveSegments: 14 }), c, [0, k < 1 ? -r * 0.36 : 0, dz], [k, k * (k < 1 ? 0.95 : 1), 1]);
+  const s = at(mk(bake([flat(1, '#6b1d2c', 0), flat(0.66, '#f58aa0', 0.006), ...both((q) => sp('#1c1517', q * r, r * 0.06, 0, r * 0.16))]), MAT, false), 0, y, z);
+  s.rotation.x = -0.12; s.visible = false; m.head.add(s); m.smile = s;
+  return m;
+}
+const TRICK = 2.6;
 function poseDog(d) {
   const m = d.m, run = d.run, ph = d.anim, t = d.t;
   m.root.position.set(d.x, d.hopT > 0 ? Math.sin(Math.PI * (1 - d.hopT / HOP)) * 2.1 : 0, d.z);
@@ -660,6 +671,20 @@ function poseDog(d) {
   m.head.rotation.x = Math.sin(ph * 2 + 1) * 0.07 * run;
   m.head.position.y = m.hy + Math.sin(t * 3) * 0.008;
   m.ears.forEach((e) => { e.rotation.x = -0.35 * run + Math.sin(ph * 2) * 0.18 * run; });
+  // trick on the start screen: up on the hind legs, paws waving, grin
+  const k = d.trick > 0 ? smooth(0, 0.45, TRICK - d.trick) * smooth(0, 0.4, d.trick) : 0, grin = Math.max(k, d.happy > 0 ? Math.min(1, d.happy * 3) : 0, d.grin || 0);
+  d.smile = lerp(d.smile || 0, grin, 0.25);
+  m.smile.visible = d.smile > 0.04; m.smile.scale.set(0.6 + 0.4 * d.smile, Math.max(0.05, d.smile), 1);
+  m.g.position.z = 0;
+  if (k > 0) {
+    const a = -1.02 * k + Math.sin(t * 7) * 0.035 * k, [hy, hz] = m.hip, sc = m.g.scale.y;
+    m.g.rotation.x = a;
+    m.g.position.y += (hy - (hy * Math.cos(a) - hz * Math.sin(a))) * sc; m.g.position.z = (hz - (hy * Math.sin(a) + hz * Math.cos(a))) * sc;
+    m.legs[2].rotation.x = -a; m.legs[3].rotation.x = -a;
+    m.legs[0].rotation.x = k * (-0.75 + Math.sin(t * 11) * 0.38); m.legs[1].rotation.x = k * (-0.75 - Math.sin(t * 11) * 0.38);
+    m.head.rotation.x = -a * 0.86; m.head.rotation.z = Math.sin(t * 5) * 0.1 * k;
+    m.tail.rotation.z = Math.sin(t * 24) * 0.55;
+  }
 }
 
 // ---------- children, cyclists, animals, snacks ----------
@@ -1316,10 +1341,6 @@ function buildCity() {
   const well = [part(new THREE.CylinderGeometry(0.72, 0.76, 0.75, 20, 1, true), '#b9ada0', [0, 0.38, 0], [1, 1, 1]), cy('#1f2a33', 0, 0.45, 0, 0.62, 0.04), tor('#cfc5b6', 0, 0.76, 0, 0.7, 0.09, [Math.PI / 2, 0, 0]), ...both((s) => limb('#7a5538', [s * 0.68, 0.6, 0], [s * 0.68, 1.85, 0], 0.055)), limb('#7a5538', [-0.8, 1.35, 0], [0.8, 1.35, 0], 0.06), cy('#a08259', 0, 1.35, 0, 0.1, 0.55, [0, 0, Math.PI / 2]), limb('#d8c9a4', [0, 1.3, 0.1], [0, 0.95, 0.1], 0.012), cy('#8c8f94', 0, 0.85, 0.1, 0.12, 0.2), chevron('#8a4a34', 0.75, 1.75, 2.3, 0.1, 1.9, { rot: Math.PI / 2 })];
   for (let i = 0; i < 26; i++) well.push(sp(pick(['#a89c8e', '#c6bbac', '#988c7e']), Math.cos(i * 0.72) * 0.74, 0.12 + (i % 3) * 0.24, Math.sin(i * 0.72) * 0.74, 0.15, 0.1, 0.12));
   w.list.push(...grp(well, -5.6, 4.0, 0.25)); w.obst.push({ x: -5.6, z: 4.0, r: 0.95 });
-  // bus stop
-  const BX = 5.4, BZ = 4.6;
-  w.list.push(...grp([bx('#c7b79a', 0, 1.1, -0.5, 2.6, 2.2, 0.1), ...both((s) => bx('#bfae90', s * 1.27, 1.1, 0, 0.1, 2.2, 1.05)), bx('#5f7f6a', 0, 2.27, 0.05, 2.9, 0.13, 1.5), slab('#a8703f', 2.2, 0.08, 0.36, 0, 0.45, -0.2), ...both((s) => bx('#7b6a55', s * 0.8, 0.22, -0.2, 0.1, 0.44, 0.3)), limb('#a7abad', [1.75, 0, 0.5], [1.75, 2.3, 0.5], 0.035), cy('#ffd23f', 1.75, 2.25, 0.5, 0.3, 0.05, [Math.PI / 2, 0, 0]), bx('#f4f1e6', -0.6, 1.4, -0.43, 0.5, 0.65, 0.02), bx('#e5735f', 0.4, 1.45, -0.43, 0.42, 0.55, 0.02)], BX, BZ));
-  w.obst.push({ x: BX, z: BZ - 0.1, hx: 1.35, hz: 0.6 }, { x: BX + 1.75, z: BZ + 0.5, r: 0.12 });
   // roadside shrine with flowers
   w.list.push(...grp([slab('#e9e2d2', 0.95, 0.35, 0.95, 0, 0, 0), slab('#fbf7ec', 0.66, 1.5, 0.6, 0, 0.35, 0), slab('#7fb0cf', 0.36, 0.52, 0.04, 0, 1.05, 0.3), sp('#fff6e2', 0, 1.27, 0.33, 0.07, 0.16, 0.04), prof('#a8492f', [[-0.5, 0], [0.5, 0], [0, 0.5]], 0.8, { r: 0.03, bevel: 0.02, y: 1.85, rot: 0 }), bx('#4a3a30', 0, 2.55, 0, 0.05, 0.5, 0.05), bx('#4a3a30', 0, 2.62, 0, 0.28, 0.05, 0.05), ...Array.from({ length: 16 }, (_, i) => sp(pick(['#ff6f8a', '#ffd45a', '#ffffff', '#5aa84a']), -0.4 + (i % 8) * 0.115, 0.43 + (i > 7 ? 0.09 : 0), 0.42, 0.075))], -16.4, 5.0, 0.2));
   w.obst.push({ x: -16.4, z: 5.0, r: 0.6 });
@@ -1703,6 +1724,22 @@ function settle(e, r) {                                      // stay in the worl
 }
 function updateDog(d, dt) {
   d.t += dt;
+  if (d.trick > 0) d.trick -= dt;
+  if (S.mode === 'menu') {
+    if (d.enter > 0) {                                       // trots in from the side of the picture
+      d.enter = Math.max(0, d.enter - dt / 0.95);
+      const u = 1 - Math.pow(1 - d.enter, 2.2), a = S.hero === 'kefir' ? 0.3 : 0.45, [hx, hz] = H0().spawn;
+      d.x = hx + Math.cos(a) * 3.6 * u; d.z = hz - Math.sin(a) * 3.6 * u;
+      d.run = clamp(u * 3, 0, 1); d.anim += dt * 15 * d.run;
+      d.yaw = turnTo(0.35, -Math.PI / 2 + a, smooth(0.03, 0.3, u));
+      if (d.enter === 0) d.trick = TRICK;
+    } else {
+      d.run = 0; d.grin = 0.85;
+      if (d.trick <= 0 && (d.next -= dt) <= 0) { d.trick = TRICK; d.next = rand(5, 7); }
+    }
+    return;
+  }
+  d.grin = 0;
   const inp = S.mode === 'play' ? readInput() : ZERO, mega = S.mega > 0;
   const max = (mega ? MEGA_SPEED : DOG_SPEED) * (d.dizzy > 0 ? 0.35 : 1), k = Math.min(1, dt * (mega ? 11 : 9));
   d.vx = lerp(d.vx, inp.x * max, k); d.vz = lerp(d.vz, inp.z * max, k);
@@ -1868,29 +1905,27 @@ function updateCookie(c, dt) {                               // rolls about and 
 }
 // ---------- villagers on their way for bread, and the geese ----------
 const FOLK = [
-  { skin: '#f3cfae', top: '#7b4f8f', low: '#4d3f63', shoe: '#3a2d2a', scarf: '#d8444f', skirt: 1 },        // granny in a headscarf
-  { skin: '#eec19b', top: '#6d7f56', low: '#5b5046', shoe: '#2e2724', cap: '#6b5a48', hair: '#d9d6cf', stache: 1 },   // grandpa in a flat cap
-  { skin: '#f7d6bb', top: '#e8a13c', low: '#3f5f8a', shoe: '#ffffff', hair: '#7a4527', bun: 1 },
+  { skin: '#f3cfae', top: '#b8455a', low: '#3b4256', shoe: '#2e2724', hair: '#6b3f25', bun: 1 },
+  { skin: '#eec19b', top: '#54708f', low: '#4a4540', shoe: '#3a2d2a', hair: '#4a3324', beard: 1 },
+  { skin: '#f7d6bb', top: '#e8a13c', low: '#3f5f8a', shoe: '#ffffff', hair: '#c08a45', long: 1 },
   { skin: '#e9b78f', top: '#3f8f8a', low: '#3b3f4a', shoe: '#6b4426', hair: '#3a2a20' },
-  { skin: '#f6d2b4', top: '#5f86c9', low: '#7a3f52', shoe: '#3a2d2a', scarf: '#f0c14a', skirt: 1 },
+  { skin: '#f6d2b4', top: '#7b9a5c', low: '#5a4a6b', shoe: '#3a2d2a', hair: '#2f2320', long: 1 },
 ];
 function makeFolkModel(i) {
   const k = FOLK[i], root = new THREE.Group(), g = new THREE.Group(), h = 1.62;
   root.add(g);
   g.add(mk(geo('folk' + i, () => {
     const l = [
-      limb(k.top, [0, 0.88, 0], [0, 1.18, 0], 0.2), k.skirt ? cn(k.low, 0, 0.72, 0, 0.33, 0.75) : sp(k.low, 0, 0.76, 0, 0.2, 0.16, 0.18), cy(k.skin, 0, 1.38, 0, 0.07, 0.12),
+      limb(k.top, [0, 0.88, 0], [0, 1.18, 0], 0.2), sp(k.low, 0, 0.76, 0, 0.2, 0.16, 0.18), cy(k.skin, 0, 1.38, 0, 0.07, 0.12),
       sp(k.skin, 0, h, 0, 0.215, 0.23, 0.21), sp(k.skin, 0, h - 0.03, 0.21, 0.035, 0.035, 0.04), ...both((s) => sp('#2a2230', s * 0.075, h + 0.03, 0.193, 0.024, 0.032, 0.02)), ...both((s) => sp('#f29c9c', s * 0.13, h - 0.06, 0.16, 0.035, 0.024, 0.02)), sp('#9b3f45', 0, h - 0.105, 0.187, 0.045, 0.018, 0.02),
     ];
-    if (k.scarf) l.push(sp(k.scarf, 0, h + 0.04, -0.045, 0.25, 0.245, 0.225), sp(k.scarf, 0, h - 0.21, 0.09, 0.13, 0.05, 0.1), sp('#e6e2da', 0, h + 0.15, 0.14, 0.13, 0.05, 0.06), ...both((s) => cn(k.scarf, s * 0.05, h - 0.3, 0.17, 0.045, 0.13)));
-    if (k.hair && !k.scarf) l.push(sp(k.hair, 0, h + 0.07, -0.05, 0.23, 0.2, 0.21));
+    l.push(sp(k.hair, 0, h + 0.07, -0.05, 0.23, 0.2, 0.21));
+    if (k.long) l.push(sp(k.hair, 0, h - 0.12, -0.11, 0.21, 0.24, 0.13));
+    if (k.beard) l.push(sp(k.hair, 0, h - 0.15, 0.07, 0.16, 0.1, 0.14));
     if (k.bun) l.push(sp(k.hair, 0, h + 0.27, -0.09, 0.1));
-    if (k.cap) l.push(sp(k.cap, 0, h + 0.17, 0, 0.25, 0.085, 0.25), sp(k.cap, 0, h + 0.13, 0.2, 0.17, 0.025, 0.12));
-    if (k.stache) l.push(...both((s) => sp(k.hair, s * 0.04, h - 0.07, 0.2, 0.05, 0.022, 0.02)));
-    if (i === 0) l.push(sp('#fff3df', 0, 0.85, 0.24, 0.15, 0.24, 0.05));
     return l;
   })));
-  const leg = geo('folk-leg' + i, () => [limb(k.skirt ? k.skin : k.low, [0, 0, 0], [0, -0.52, 0], 0.075), sp(k.shoe, 0, -0.63, 0.05, 0.085, 0.06, 0.14)]);
+  const leg = geo('folk-leg' + i, () => [limb(k.low, [0, 0, 0], [0, -0.52, 0], 0.075), sp(k.shoe, 0, -0.63, 0.05, 0.085, 0.06, 0.14)]);
   const arm = geo('folk-arm' + i, () => [limb(k.top, [0, 0, 0], [0, -0.28, 0], 0.065), limb(k.skin, [0, -0.3, 0], [0, -0.44, 0], 0.045)]);
   const legs = both((s) => { const m = at(mk(leg), s * 0.105, 0.7, 0); g.add(m); return m; }), arms = both((s) => { const m = at(mk(arm), s * 0.245, 1.24, 0); m.rotation.z = s * 0.16; g.add(m); return m; });
   arms[0].add(mk(geo('shop-bag', () => [slab('#c9a46b', 0.24, 0.26, 0.12, 0, -0.78, 0, 0.05), tor('#a27f48', 0, -0.52, 0, 0.08, 0.012)])));
@@ -2164,7 +2199,7 @@ function spawn(dt) {
   } else {
     every('mid', 1.8, () => { if (count('bread') < 7) addBread(); });
     every('top', 3, () => { if (count('cookie') < 5) addCookie(); });
-    every('person', 1.1, () => { if (count('person') < Math.min(12, 2 + Math.round(S.level * 1.4))) addPerson(); });
+    every('person', 1.1, () => { if (count('person') < Math.min(6, 1 + Math.ceil(S.level * 0.7))) addPerson(); });
     every('goose', 4, () => { if (count('goose') < Math.min(5, S.level)) addGoose(); });
     every('car', 0.55, () => { if (count('car') < Math.min(20, 7 + S.level * 2)) addCar(); });
   }
@@ -2239,8 +2274,9 @@ function moveCamera(dt, snap) {
   let fov = portrait ? 50 : 36;
   if (S.mode === 'menu') {                                   // start screen: a portrait of the chosen dog
     const small = S.hero === 'kefir', base = small ? 0.3 : 0.45, a = base + Math.sin(S.time * 0.25) * 0.16, D = portrait ? 6 : 4.9;
-    camPos.set(dog.x + Math.sin(a) * D, small ? 1.2 : 1.7, dog.z + Math.cos(a) * D);
-    camAim.set(dog.x, small ? 0.92 : 0.82, dog.z);
+    const [mx, mz] = H0().spawn;
+    camPos.set(mx + Math.sin(a) * D, small ? 1.2 : 1.7, mz + Math.cos(a) * D);
+    camAim.set(mx, small ? 0.92 : 0.82, mz);
     fov = 34;
     if (wideMenu()) camera.setViewOffset(W, H, -W * 0.22, 0, W, H); else camera.setViewOffset(W, H, 0, H * 0.31, W, H);
   } else {
@@ -2403,8 +2439,32 @@ function resetWorld() {
   el.banner.hidden = true;
   dog = dog || { kind: 'dog' };
   const [x, z] = H0().spawn;
-  Object.assign(dog, { m: dogs[S.hero], x, z, vx: 0, vz: 0, kx: 0, kz: 0, yaw: 0.35, anim: 0, run: 0, t: 0, happy: 0, dizzy: 0, hopT: 0, dust: 0, sleepy: false, lie: 0 });
-  dog.m.g.rotation.x = 0; dog.m.head.rotation.x = 0;
+  Object.assign(dog, { m: dogs[S.hero], x, z, vx: 0, vz: 0, kx: 0, kz: 0, yaw: 0.35, anim: 0, run: 0, t: 0, happy: 0, dizzy: 0, hopT: 0, dust: 0, sleepy: false, lie: 0, trick: 0, enter: 0, next: 5, grin: 0, smile: 0 });
+  dog.m.g.rotation.x = 0; dog.m.g.position.z = 0; dog.m.head.rotation.x = 0;
+}
+// changing dogs: the old picture melts into the new one while the new dog trots in
+const veil = $('veil');
+let veilT = 0;
+function switchHero(h) {
+  if (h === S.hero) { if (dog.trick <= 0 && dog.enter <= 0) dog.trick = TRICK; return; }
+  draw(0, false);
+  veil.width = cvs.width; veil.height = cvs.height;
+  veil.getContext('2d').drawImage(cvs, 0, 0);                // same task as the render, so the picture is still there
+  veil.className = 'veil on';
+  void veil.offsetWidth;                                     // commit the full-opacity state, so the fade always plays
+  enterMenu(h);
+  if (!reduceMotion) { dog.enter = 1; updateDog(dog, 0.001); }
+  clearTimeout(veilT);
+  veilT = setTimeout(() => { veil.className = 'veil'; veilT = setTimeout(() => { veil.width = veil.height = 1; }, 800); }, 50);
+}
+function warmUp() {                                          // build the other world in advance, so the change does not stutter
+  const o = S.hero === 'czarek' ? 'kefir' : 'czarek';
+  if (worlds[o] || S.mode !== 'menu') return;
+  const w = worlds[o] = o === 'czarek' ? buildPark() : buildCity(), rt = new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType });
+  worlds[S.hero].g.visible = false;
+  camera.position.set(0, 14, 22); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+  renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); rt.dispose();
+  w.g.visible = false; worlds[S.hero].g.visible = true;
 }
 function enterMenu(h = S.hero) {
   S.mode = 'menu'; S.t = 0;
@@ -2417,7 +2477,6 @@ function enterMenu(h = S.hero) {
   } else {
     addBread(p(-0.95, 0.4)); addCookie(p(0.95, -0.35)); S.ents[1].yaw = 1.2;
     for (let i = 0; i < 7; i++) addCar(rand(-24, 24));
-    addPerson({ x: 0.2, z: 2.6 });
   }
   if (h === 'czarek') addTreat(p(1.05, 0.45));
   for (const k in HEROES) { const b = $('best-' + k); b.textContent = S.best[k] > 0 ? 'Rekord ' + fmt(S.best[k]) : ''; }
@@ -2425,13 +2484,14 @@ function enterMenu(h = S.hero) {
   moveCamera(0, true);
 }
 function startGame() {
+  veil.className = 'veil';
   initAudio();
   Object.assign(S, { mode: 'play', t: 0, score: 0, shown: -1, lives: 3, level: 1, overShown: false, counts: { treat: 0, mid: 0, top: 0, cat: 0 }, tm: { treat: 0.5, mid: 2, top: 3, kid: 1.5, bike: 5, car: 0.3, person: 3, goose: 5, cat: 11 } });
   keys.clear(); pointer.active = false;
   resetWorld();
   for (let i = 0; i < 12; i++) addTreat(i < 6 ? spot(2.5, 9) : undefined);
   if (world.kind === 'park') { addCapy(spot(4, 8)); addCapy(); addSquirrel(); }
-  else { addBread(spot(3, 7)); addBread(spot(3, 9)); addBread(); addCookie(spot(4, 9)); addPerson(); addPerson(); addPerson(); for (let i = 0; i < 10; i++) addCar(rand(-30, 30)); S.ents = S.ents.filter((e) => { if (e.dead) drop(e); return !e.dead; }); }
+  else { addBread(spot(3, 7)); addBread(spot(3, 9)); addBread(); addCookie(spot(4, 9)); addPerson(); for (let i = 0; i < 10; i++) addCar(rand(-30, 30)); S.ents = S.ents.filter((e) => { if (e.dead) drop(e); return !e.dead; }); }
   banner('Na spacer!', H0().cheer);
   say(dog, 'Hau!');
   updateHud(); hudTick(0);
@@ -2484,11 +2544,11 @@ $('btn-start').addEventListener('click', startGame);
 $('btn-again').addEventListener('click', startGame);
 $('btn-resume').addEventListener('click', resume);
 for (const id of ['btn-dogs', 'btn-dogs2']) $(id).addEventListener('click', toMenu);
-el.heroes.forEach((b) => b.addEventListener('click', () => { if (b.dataset.hero !== S.hero) enterMenu(b.dataset.hero); }));
+el.heroes.forEach((b) => b.addEventListener('click', () => { switchHero(b.dataset.hero); }));
 window.addEventListener('keydown', (ev) => {
   if (S.mode !== 'menu' || (ev.code !== 'ArrowLeft' && ev.code !== 'ArrowRight')) return;
   ev.preventDefault();
-  enterMenu(S.hero === 'czarek' ? 'kefir' : 'czarek');
+  switchHero(S.hero === 'czarek' ? 'kefir' : 'czarek');
   el.heroes.find((b) => b.dataset.hero === S.hero).focus({ preventScroll: true });
 });
 el.sound2.addEventListener('click', () => setMuted(!audio.muted));
@@ -2528,7 +2588,7 @@ async function start(data) {
   for (const h in HEROES) S.best[h] = parseInt(store.get(bestKey(h)), 10) || 0;
   setMuted(data && typeof data.muted === 'boolean' ? data.muted : store.get(MUTE_KEY) === '1');
   try { await Promise.race([document.fonts.load('40px "Titan One"', 'PIEKARNIA'), new Promise((r) => setTimeout(r, 2500))]); } catch (err) { /* the sign falls back to a system font */ }
-  dogs.czarek = makeCzarek(); dogs.kefir = makeKefir();
+  dogs.czarek = addSmile(makeCzarek(), -0.1, 0.405, 0.085); dogs.kefir = addSmile(makeKefir(), -0.072, 0.238, 0.046);
   makeIcons();
   for (const h in dogs) scene.add(dogs[h].root);
   if (!coarse) setBloom(true);
@@ -2538,8 +2598,10 @@ async function start(data) {
   draw(0, true);
   const b = $('btn-start');
   b.disabled = false; b.textContent = 'Na spacer!';
-  if (location.hash === '#debug') window.czarek = { S, get dog() { return dog; }, get world() { return world; }, audio, keys, addCat, addCar, queueBike, gameOver, enterMenu, renderer, CROSS, step(sec) { for (let t = 0; t < sec; t += 1 / 60) update(1 / 60); draw(1 / 60, true); } };
+  if (location.hash === '#debug') window.czarek = { S, get dog() { return dog; }, get world() { return world; }, worlds, switchHero, audio, keys, addCat, addCar, queueBike, gameOver, enterMenu, renderer, CROSS, step(sec) { for (let t = 0; t < sec; t += 1 / 60) update(1 / 60); draw(1 / 60, true); } };
+  dog.next = 0.8;
   requestAnimationFrame((t) => { last = t; frame(t); });
+  setTimeout(warmUp, 900);
 }
 const hot = window.claude && window.claude.hot;
 try { if (hot && typeof hot.snapshot === 'function') hot.snapshot(() => ({ hero: S.hero, muted: audio.muted })); } catch (err) { /* viewer hook is optional */ }
