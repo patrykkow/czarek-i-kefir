@@ -6,8 +6,10 @@ A small 3D browser game about two real dogs. Pick one and take him for a walk.
 
 ![Start screen with the dog picker](docs/screenshot.png)
 
+![Kefir in front of the village bakery](docs/kefir.png)
+
 - **Czarek** runs around a park by a green block of flats. He collects treats, baby capybaras and squirrels, and avoids running children and cyclists.
-- **Kefir**, a one-eyed cream spitz, runs around a village with an orange bakery. He collects treats, bread and rolling cookies, and avoids cars.
+- **Kefir**, a one-eyed cream spitz, runs around a village with an orange bakery. He collects treats, bread and rolling cookies, and avoids cars, geese and villagers who are out for bread and want to stroke him.
 - When a cat shows up, the dog gets MEGA SPEED for a few seconds. Catch the cat before it escapes.
 - You have three hearts. Every 30 seconds the level goes up and the day moves on, from morning to evening.
 
