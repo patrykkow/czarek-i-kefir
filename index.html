@@ -38,8 +38,6 @@
   }
   h1, h2, p, ul { margin: 0; padding: 0; }
   #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  .veil { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transform: scale(1.06); transition: opacity .7s ease, transform .8s cubic-bezier(.3, 0, .2, 1); }
-  .veil.on { opacity: 1; transform: none; transition: none; }
   .vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(120% 110% at 50% 45%, transparent 58%, rgba(40, 20, 50, .3)); }
 
   /* ---------- HUD ---------- */
@@ -115,7 +113,7 @@
   h2 { font: 400 32px/1.05 var(--display); }
   .lead { margin-top: 8px; font-size: 16px; color: var(--dim); }
   .heroes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
-  .hero { position: relative; min-width: 0; cursor: pointer; padding: 0 8px 12px; font: inherit; color: var(--ink); text-align: center; background: var(--soft); border: 0; border-radius: 24px; box-shadow: inset 0 0 0 2px transparent; transition: transform .16s ease, background-color .35s ease, box-shadow .35s ease; }
+  .hero { position: relative; min-width: 0; cursor: pointer; padding: 0 8px 12px; font: inherit; color: var(--ink); text-align: center; background: var(--soft); border: 0; border-radius: 24px; box-shadow: inset 0 0 0 2px transparent; transition: transform .16s ease, background-color .16s ease; }
   .hero img { display: block; width: min(100%, 150px); aspect-ratio: 1; margin: -6px auto -4px; }
   .hero b { display: block; font: 400 22px/1.1 var(--display); }
   .hero span { display: block; font-size: 14px; color: var(--dim); }
@@ -158,12 +156,11 @@
     #scr-start .btns { margin-top: 12px; }
     #scr-start .hint { margin-top: 12px; }
   }
-  @media (prefers-reduced-motion: reduce) { .btn, .hud, .hero, .veil { transition: none; } .hearts .lost { animation: none; } .mega-fx::before { display: none; } .banner { animation-name: calm; } @keyframes calm { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }
+  @media (prefers-reduced-motion: reduce) { .btn, .hud, .hero { transition: none; } .hearts .lost { animation: none; } .mega-fx::before { display: none; } .banner { animation-name: calm; } @keyframes calm { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }
 </style>
 </head>
 <body>
 <canvas id="game" role="img" aria-label="Trójwymiarowy świat gry, po którym biega wybrany pies"></canvas>
-<canvas class="veil" id="veil" width="1" height="1" aria-hidden="true"></canvas>
 <div class="vignette"></div>
 <div class="mega-fx" id="mega-fx" hidden></div>
 <div class="labels" id="labels" aria-hidden="true"></div>
@@ -318,7 +315,7 @@ const el = {
 const cvs = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = coarse ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NeutralToneMapping;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog('#cfe6e6', 30, 74);
@@ -326,7 +323,7 @@ const camera = new THREE.PerspectiveCamera(36, 1, 0.5, 160);
 const hemi = new THREE.HemisphereLight('#dff0ff', '#a9a06a', 1);
 const sun = new THREE.DirectionalLight('#ffffff', 3);
 sun.castShadow = true;
-sun.shadow.mapSize.setScalar(coarse ? 1536 : 3072);
+sun.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 80 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.035;
@@ -408,7 +405,7 @@ LEAF.map = canvasTexture(128, 128, (c) => {                  // a clump of leave
 LEAF.map.generateMipmaps = true;
 
 // fur: the coat is drawn as a stack of thin shells, each keeping fewer strands than the one below
-const SHELLS = coarse ? 7 : 12;
+const SHELLS = coarse ? 5 : 10;
 const FURMAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
 FURMAT.onBeforeCompile = (s) => {
   rim(s);
@@ -519,7 +516,7 @@ HAIR.onBeforeCompile = (s) => {
   s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = gl_FrontFacing ? 1.0 : -1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
   rim(s);
 };
-const HAIRS = coarse ? 3600 : 11000;                          // strands per square metre of skin
+const HAIRS = coarse ? 2600 : 9000;                          // strands per square metre of skin
 function growHair(parts) {                                   // real strands: combed, gathered into locks, darker at the root
   const o = { p: [], n: [], c: [], t: [] }, A = V(0, 0, 0), B = V(0, 0, 0), C = V(0, 0, 0), N = V(0, 0, 0), P = V(0, 0, 0), D = V(0, 0, 0), M = V(0, 0, 0), T = V(0, 0, 0), X = V(0, 0, 0), e1 = V(0, 0, 0), e2 = V(0, 0, 0), col = new THREE.Color();
   for (const q of parts) {
@@ -534,7 +531,7 @@ function growHair(parts) {                                   // real strands: co
         N.fromBufferAttribute(nn, i).multiplyScalar(1 - u - v).addScaledVector(e1.fromBufferAttribute(nn, i + 1), u).addScaledVector(e1.fromBufferAttribute(nn, i + 2), v).normalize();
         const w = 13, lock = [Math.sin(P.x * w + P.y * w * 1.7), Math.sin(P.y * w + P.z * w * 1.3 + 2), Math.sin(P.z * w + P.x * w * 1.9 + 4)];
         D.copy(N).add(e1.set(q.comb[0] * Math.sign(P.x || 1), q.comb[1], q.comb[2])).add(e1.set(lock[0] * 0.2 + rand(-0.08, 0.08), lock[1] * 0.2 + rand(-0.08, 0.08), lock[2] * 0.2 + rand(-0.08, 0.08))).normalize();
-        const len = q.h * rand(0.65, 1.12) * (1 + 0.18 * lock[1]) * (q.lf ? q.lf(P.x, P.y, P.z) : 1), wd = Math.min(coarse ? 0.0075 : 0.005, 0.0024 + len * 0.03);
+        const len = q.h * rand(0.65, 1.12) * (1 + 0.18 * lock[1]) * (q.lf ? q.lf(P.x, P.y, P.z) : 1), wd = Math.min(coarse ? 0.0088 : 0.0055, 0.0024 + len * 0.03);
         X.crossVectors(D, e1.set(rand(-1, 1), rand(-1, 1), rand(-1, 1))).normalize().multiplyScalar(wd);
         M.copy(P).addScaledVector(D, len * 0.5);
         T.copy(D).add(e1.set(q.comb[0] * 0.5 * Math.sign(P.x || 1), q.comb[1] * 0.5 - 0.3, q.comb[2] * 0.5)).normalize().multiplyScalar(len * 0.55).add(M);
@@ -602,7 +599,7 @@ function makeCzarek() {
     return sp(i > 7 ? WHITE : FUR, 0, 2 * (1 - u) * u * 0.22 + u * u * 0.56, 2 * (1 - u) * u * -0.42 + u * u * -0.1, 0.05 + 0.055 * Math.sin(u * Math.PI * 0.9));
   }))), 0, 0.78, -0.48);
   g.add(body, head, tail);
-  return { root, g, head, ears, legs, tail, hy: 1.12, lie: 0.36, hip: [0.56, -0.32] };
+  return { root, g, head, ears, legs, tail, hy: 1.12, lie: 0.36 };
 }
 const blend = (() => { const a = new THREE.Color(), b = new THREE.Color(); return (c1, c2, t) => a.set(c1).lerp(b.set(c2), clamp(t, 0, 1)); })();
 function makeKefir() {                                       // cream and apricot spitz, drawn from his photos; his left eye (+x) is gone
@@ -641,16 +638,8 @@ function makeKefir() {                                       // cream and aprico
     return sp(c, 0, Math.sin(u * 2.5) * 0.28, -0.13 * Math.sin(u * Math.PI) + u * u * 0.24, 0.05 + 0.04 * Math.sin(u * Math.PI * 0.85));
   }))), 0, 0.62, -0.36);
   g.add(body, head, tail);
-  return { root, g, head, ears, legs, tail, hy: 1.0, lie: 0.2, hip: [0.35, -0.24] };
+  return { root, g, head, ears, legs, tail, hy: 1.0, lie: 0.2 };
 }
-function addSmile(m, y, z, r) {                              // open, grinning mouth; grows in when the dog is happy
-  const lip = new THREE.Shape(); lip.absellipse(0, 0, r, r * 0.95, Math.PI, TAU, false); lip.closePath();
-  const flat = (k, c, dz) => part(new THREE.ExtrudeGeometry(lip, { depth: 0.012, bevelEnabled: false, curveSegments: 14 }), c, [0, k < 1 ? -r * 0.36 : 0, dz], [k, k * (k < 1 ? 0.95 : 1), 1]);
-  const s = at(mk(bake([flat(1, '#6b1d2c', 0), flat(0.66, '#f58aa0', 0.006), ...both((q) => sp('#1c1517', q * r, r * 0.06, 0, r * 0.16))]), MAT, false), 0, y, z);
-  s.rotation.x = -0.12; s.visible = false; m.head.add(s); m.smile = s;
-  return m;
-}
-const TRICK = 2.6;
 function poseDog(d) {
   const m = d.m, run = d.run, ph = d.anim, t = d.t;
   m.root.position.set(d.x, d.hopT > 0 ? Math.sin(Math.PI * (1 - d.hopT / HOP)) * 2.1 : 0, d.z);
@@ -671,20 +660,6 @@ function poseDog(d) {
   m.head.rotation.x = Math.sin(ph * 2 + 1) * 0.07 * run;
   m.head.position.y = m.hy + Math.sin(t * 3) * 0.008;
   m.ears.forEach((e) => { e.rotation.x = -0.35 * run + Math.sin(ph * 2) * 0.18 * run; });
-  // trick on the start screen: up on the hind legs, paws waving, grin
-  const k = d.trick > 0 ? smooth(0, 0.45, TRICK - d.trick) * smooth(0, 0.4, d.trick) : 0, grin = Math.max(k, d.happy > 0 ? Math.min(1, d.happy * 3) : 0, d.grin || 0);
-  d.smile = lerp(d.smile || 0, grin, 0.25);
-  m.smile.visible = d.smile > 0.04; m.smile.scale.set(0.6 + 0.4 * d.smile, Math.max(0.05, d.smile), 1);
-  m.g.position.z = 0;
-  if (k > 0) {
-    const a = -1.02 * k + Math.sin(t * 7) * 0.035 * k, [hy, hz] = m.hip, sc = m.g.scale.y;
-    m.g.rotation.x = a;
-    m.g.position.y += (hy - (hy * Math.cos(a) - hz * Math.sin(a))) * sc; m.g.position.z = (hz - (hy * Math.sin(a) + hz * Math.cos(a))) * sc;
-    m.legs[2].rotation.x = -a; m.legs[3].rotation.x = -a;
-    m.legs[0].rotation.x = k * (-0.75 + Math.sin(t * 11) * 0.38); m.legs[1].rotation.x = k * (-0.75 - Math.sin(t * 11) * 0.38);
-    m.head.rotation.x = -a * 0.86; m.head.rotation.z = Math.sin(t * 5) * 0.1 * k;
-    m.tail.rotation.z = Math.sin(t * 24) * 0.55;
-  }
 }
 
 // ---------- children, cyclists, animals, snacks ----------
@@ -914,7 +889,7 @@ function makeCarModel(i) {
 // ---------- scenery kit ----------
 let leafBuf = null;
 const newLeaves = () => { leafBuf = { p: [], n: [], u: [], c: [] }; };
-const LD = coarse ? 75 : 150, ca = new THREE.Color(), cb2 = new THREE.Color(), cc = new THREE.Color();
+const LD = coarse ? 55 : 130, ca = new THREE.Color(), cb2 = new THREE.Color(), cc = new THREE.Color();
 function leaves(x, y, z, r, dark, light, size = 0.5, ky = 1, dens = 1) {
   ca.set(dark); cb2.set(light);
   const d = V(0, 0, 0), a = V(0, 0, 0), b = V(0, 0, 0), up = V(0, 1, 0);
@@ -1006,8 +981,9 @@ function paintGround(draw, w) {
   w.g.add(m, rest);
   w.g.add(grassField(map, mask));
 }
+const lawns = [];
 function grassField(map, mask) {                             // a dense patch of blades that follows the dog
-  const AX = 38, AZ = 30, N = coarse ? 9000 : 30000;
+  const AX = 38, AZ = 30, N = coarse ? 6000 : 24000;
   const g = new THREE.InstancedBufferGeometry(), pos = [];
   for (const [a, h, l] of [[0, 0.24, 0.07], [2.1, 0.19, -0.05], [4.2, 0.21, 0.09]]) {
     const c = Math.cos(a), s = Math.sin(a), q = (w, y, f) => [c * w + s * f, y, -s * w + c * f];
@@ -1043,6 +1019,7 @@ function grassField(map, mask) {                             // a dense patch of
   };
   const m = new THREE.Mesh(g, mat);
   m.frustumCulled = false; m.receiveShadow = true;
+  lawns.push(g);
   return m;
 }
 function finishWorld(w) {                                    // bake what the builders have collected
@@ -1724,22 +1701,6 @@ function settle(e, r) {                                      // stay in the worl
 }
 function updateDog(d, dt) {
   d.t += dt;
-  if (d.trick > 0) d.trick -= dt;
-  if (S.mode === 'menu') {
-    if (d.enter > 0) {                                       // trots in from the side of the picture
-      d.enter = Math.max(0, d.enter - dt / 0.95);
-      const u = 1 - Math.pow(1 - d.enter, 2.2), a = S.hero === 'kefir' ? 0.3 : 0.45, [hx, hz] = H0().spawn;
-      d.x = hx + Math.cos(a) * 3.6 * u; d.z = hz - Math.sin(a) * 3.6 * u;
-      d.run = clamp(u * 3, 0, 1); d.anim += dt * 15 * d.run;
-      d.yaw = turnTo(0.35, -Math.PI / 2 + a, smooth(0.03, 0.3, u));
-      if (d.enter === 0) d.trick = TRICK;
-    } else {
-      d.run = 0; d.grin = 0.85;
-      if (d.trick <= 0 && (d.next -= dt) <= 0) { d.trick = TRICK; d.next = rand(5, 7); }
-    }
-    return;
-  }
-  d.grin = 0;
   const inp = S.mode === 'play' ? readInput() : ZERO, mega = S.mega > 0;
   const max = (mega ? MEGA_SPEED : DOG_SPEED) * (d.dizzy > 0 ? 0.35 : 1), k = Math.min(1, dt * (mega ? 11 : 9));
   d.vx = lerp(d.vx, inp.x * max, k); d.vz = lerp(d.vz, inp.z * max, k);
@@ -2274,9 +2235,8 @@ function moveCamera(dt, snap) {
   let fov = portrait ? 50 : 36;
   if (S.mode === 'menu') {                                   // start screen: a portrait of the chosen dog
     const small = S.hero === 'kefir', base = small ? 0.3 : 0.45, a = base + Math.sin(S.time * 0.25) * 0.16, D = portrait ? 6 : 4.9;
-    const [mx, mz] = H0().spawn;
-    camPos.set(mx + Math.sin(a) * D, small ? 1.2 : 1.7, mz + Math.cos(a) * D);
-    camAim.set(mx, small ? 0.92 : 0.82, mz);
+    camPos.set(dog.x + Math.sin(a) * D, small ? 1.2 : 1.7, dog.z + Math.cos(a) * D);
+    camAim.set(dog.x, small ? 0.92 : 0.82, dog.z);
     fov = 34;
     if (wideMenu()) camera.setViewOffset(W, H, -W * 0.22, 0, W, H); else camera.setViewOffset(W, H, 0, H * 0.31, W, H);
   } else {
@@ -2422,7 +2382,10 @@ function setHero(h) {
   store.set(HERO_KEY, h);
   if (!worlds[h]) worlds[h] = h === 'czarek' ? buildPark() : buildCity();
   world = worlds[h];
-  for (const k in worlds) worlds[k].g.visible = k === h;
+  for (const k in worlds) {
+    worlds[k].g.visible = k === h;
+    if (coarse && k !== h) worlds[k].g.traverse((o) => { if (o.material && o.material.map) o.material.map.dispose(); });   // phones keep only one world on the graphics card
+  }
   for (const k in dogs) dogs[k].root.visible = k === h;
   HEAD.dog = h === 'kefir' ? 1.6 : 1.75;
   setTune(h === 'kefir');
@@ -2439,32 +2402,8 @@ function resetWorld() {
   el.banner.hidden = true;
   dog = dog || { kind: 'dog' };
   const [x, z] = H0().spawn;
-  Object.assign(dog, { m: dogs[S.hero], x, z, vx: 0, vz: 0, kx: 0, kz: 0, yaw: 0.35, anim: 0, run: 0, t: 0, happy: 0, dizzy: 0, hopT: 0, dust: 0, sleepy: false, lie: 0, trick: 0, enter: 0, next: 5, grin: 0, smile: 0 });
-  dog.m.g.rotation.x = 0; dog.m.g.position.z = 0; dog.m.head.rotation.x = 0;
-}
-// changing dogs: the old picture melts into the new one while the new dog trots in
-const veil = $('veil');
-let veilT = 0;
-function switchHero(h) {
-  if (h === S.hero) { if (dog.trick <= 0 && dog.enter <= 0) dog.trick = TRICK; return; }
-  draw(0, false);
-  veil.width = cvs.width; veil.height = cvs.height;
-  veil.getContext('2d').drawImage(cvs, 0, 0);                // same task as the render, so the picture is still there
-  veil.className = 'veil on';
-  void veil.offsetWidth;                                     // commit the full-opacity state, so the fade always plays
-  enterMenu(h);
-  if (!reduceMotion) { dog.enter = 1; updateDog(dog, 0.001); }
-  clearTimeout(veilT);
-  veilT = setTimeout(() => { veil.className = 'veil'; veilT = setTimeout(() => { veil.width = veil.height = 1; }, 800); }, 50);
-}
-function warmUp() {                                          // build the other world in advance, so the change does not stutter
-  const o = S.hero === 'czarek' ? 'kefir' : 'czarek';
-  if (worlds[o] || S.mode !== 'menu') return;
-  const w = worlds[o] = o === 'czarek' ? buildPark() : buildCity(), rt = new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType });
-  worlds[S.hero].g.visible = false;
-  camera.position.set(0, 14, 22); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
-  renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); rt.dispose();
-  w.g.visible = false; worlds[S.hero].g.visible = true;
+  Object.assign(dog, { m: dogs[S.hero], x, z, vx: 0, vz: 0, kx: 0, kz: 0, yaw: 0.35, anim: 0, run: 0, t: 0, happy: 0, dizzy: 0, hopT: 0, dust: 0, sleepy: false, lie: 0 });
+  dog.m.g.rotation.x = 0; dog.m.head.rotation.x = 0;
 }
 function enterMenu(h = S.hero) {
   S.mode = 'menu'; S.t = 0;
@@ -2484,7 +2423,6 @@ function enterMenu(h = S.hero) {
   moveCamera(0, true);
 }
 function startGame() {
-  veil.className = 'veil';
   initAudio();
   Object.assign(S, { mode: 'play', t: 0, score: 0, shown: -1, lives: 3, level: 1, overShown: false, counts: { treat: 0, mid: 0, top: 0, cat: 0 }, tm: { treat: 0.5, mid: 2, top: 3, kid: 1.5, bike: 5, car: 0.3, person: 3, goose: 5, cat: 11 } });
   keys.clear(); pointer.active = false;
@@ -2544,11 +2482,11 @@ $('btn-start').addEventListener('click', startGame);
 $('btn-again').addEventListener('click', startGame);
 $('btn-resume').addEventListener('click', resume);
 for (const id of ['btn-dogs', 'btn-dogs2']) $(id).addEventListener('click', toMenu);
-el.heroes.forEach((b) => b.addEventListener('click', () => { switchHero(b.dataset.hero); }));
+el.heroes.forEach((b) => b.addEventListener('click', () => { if (b.dataset.hero !== S.hero) enterMenu(b.dataset.hero); }));
 window.addEventListener('keydown', (ev) => {
   if (S.mode !== 'menu' || (ev.code !== 'ArrowLeft' && ev.code !== 'ArrowRight')) return;
   ev.preventDefault();
-  switchHero(S.hero === 'czarek' ? 'kefir' : 'czarek');
+  enterMenu(S.hero === 'czarek' ? 'kefir' : 'czarek');
   el.heroes.find((b) => b.dataset.hero === S.hero).focus({ preventScroll: true });
 });
 el.sound2.addEventListener('click', () => setMuted(!audio.muted));
@@ -2556,7 +2494,17 @@ $('btn-pause').addEventListener('click', (ev) => { ev.currentTarget.blur(); paus
 el.sound.addEventListener('click', (ev) => { ev.currentTarget.blur(); initAudio(); setMuted(!audio.muted); });
 
 // ---------- loop & boot ----------
-let last = performance.now(), ratio = Math.min(window.devicePixelRatio || 1, coarse ? 1.6 : 2), slow = 0, seen = 0;
+const sharp = () => Math.min(window.devicePixelRatio || 1, coarse ? 1.4 : 2, Math.sqrt((coarse ? 0.9e6 : 3e6) / (window.innerWidth * window.innerHeight)) || 1);
+let last = performance.now(), ratio = Math.max(0.75, sharp()), slow = 0, seen = 0, step = coarse ? 1 : 0;
+// what to give up, in order, when the picture cannot keep up
+const SAVINGS = [
+  () => setBloom(false),
+  () => { sun.shadow.autoUpdate = false; },                  // shadows refresh every other frame
+  () => { ratio *= 0.8; },
+  () => { for (const g of lawns) g.instanceCount = Math.round(g.instanceCount * 0.45); },
+  () => { ratio *= 0.8; },
+  () => { ratio *= 0.8; },
+];
 function resize() {
   W = Math.max(1, window.innerWidth); H = Math.max(1, window.innerHeight);
   portrait = W / H < 0.9;
@@ -2570,17 +2518,21 @@ function setBloom(on) {                                      // soft glow around
   bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.32, 0.7, 0.92);
   composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass());
 }
+function pace(raw) {                                        // half of the last 45 frames late: give something up
+  seen++; if (raw > 0.0245) slow++;
+  if (seen < 45) return;
+  if (slow > 22 && step < SAVINGS.length) { SAVINGS[step++](); ratio = Math.max(0.6, ratio); resize(); seen = -15; } else seen = 0;
+  slow = 0;
+}
+let odd = false;
 function frame(now) {
   const raw = (now - last) / 1000, dt = clamp(raw, 0, 0.05);
   last = now;
   if (S.mode !== 'pause') update(dt);
   draw(dt, false);
   drawJoystick();
-  // slower devices give up the glow first, then some sharpness
-  if (S.mode === 'play' && raw < 0.2 && document.hasFocus()) {
-    seen++; if (raw > 0.026) slow++;
-    if (seen >= 90) { if (slow > 50) { if (composer) { setBloom(false); resize(); } else if (ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); resize(); } } seen = slow = 0; }
-  }
+  if (!sun.shadow.autoUpdate) sun.shadow.needsUpdate = (odd = !odd);
+  if (S.mode !== 'pause' && raw < 0.4 && document.hasFocus() && S.time > 1.5) pace(raw);
   requestAnimationFrame(frame);
 }
 window.addEventListener('resize', resize);
@@ -2588,7 +2540,7 @@ async function start(data) {
   for (const h in HEROES) S.best[h] = parseInt(store.get(bestKey(h)), 10) || 0;
   setMuted(data && typeof data.muted === 'boolean' ? data.muted : store.get(MUTE_KEY) === '1');
   try { await Promise.race([document.fonts.load('40px "Titan One"', 'PIEKARNIA'), new Promise((r) => setTimeout(r, 2500))]); } catch (err) { /* the sign falls back to a system font */ }
-  dogs.czarek = addSmile(makeCzarek(), -0.1, 0.405, 0.085); dogs.kefir = addSmile(makeKefir(), -0.072, 0.238, 0.046);
+  dogs.czarek = makeCzarek(); dogs.kefir = makeKefir();
   makeIcons();
   for (const h in dogs) scene.add(dogs[h].root);
   if (!coarse) setBloom(true);
@@ -2598,10 +2550,8 @@ async function start(data) {
   draw(0, true);
   const b = $('btn-start');
   b.disabled = false; b.textContent = 'Na spacer!';
-  if (location.hash === '#debug') window.czarek = { S, get dog() { return dog; }, get world() { return world; }, worlds, switchHero, audio, keys, addCat, addCar, queueBike, gameOver, enterMenu, renderer, CROSS, step(sec) { for (let t = 0; t < sec; t += 1 / 60) update(1 / 60); draw(1 / 60, true); } };
-  dog.next = 0.8;
+  if (location.hash === '#debug') window.czarek = { S, get dog() { return dog; }, get world() { return world; }, audio, keys, pace, get quality() { return { step, ratio, bloom: !!composer, grass: lawns.map((g) => g.instanceCount) }; }, addCat, addCar, queueBike, gameOver, enterMenu, renderer, CROSS, step(sec) { for (let t = 0; t < sec; t += 1 / 60) update(1 / 60); draw(1 / 60, true); } };
   requestAnimationFrame((t) => { last = t; frame(t); });
-  setTimeout(warmUp, 900);
 }
 const hot = window.claude && window.claude.hot;
 try { if (hot && typeof hot.snapshot === 'function') hot.snapshot(() => ({ hero: S.hero, muted: audio.muted })); } catch (err) { /* viewer hook is optional */ }
